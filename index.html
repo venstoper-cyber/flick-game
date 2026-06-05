@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>ネオン・フリック・シューター（スピードUP）</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* タッチデバイスでの不要なジェスチャーやスクロールを防止 */
+        body {
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            background-color: #0b0f19;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between min-h-screen text-white font-sans overflow-hidden p-4">
+
+    <!-- ヘッダーUI -->
+    <header class="w-full max-w-md flex justify-between items-center z-10 py-2">
+        <div class="flex flex-col">
+            <span class="text-xs text-blue-400 uppercase tracking-widest font-bold">Score</span>
+            <span id="score-val" class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-teal-400">0</span>
+        </div>
+        <div class="flex flex-col items-center">
+            <h1 class="text-lg font-bold tracking-wider text-pink-500">FLICK SHOOTER</h1>
+            <span id="combo-badge" class="text-xs bg-pink-500/20 text-pink-400 px-2 py-0.5 rounded-full font-bold opacity-0 transition-opacity duration-300">Combo x1</span>
+        </div>
+        <div class="flex flex-col items-end">
+            <span class="text-xs text-purple-400 uppercase tracking-widest font-bold">Time</span>
+            <span id="time-val" class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">45</span>
+        </div>
+    </header>
+
+    <!-- メインゲームエリア -->
+    <main class="relative flex-1 w-full max-w-md flex items-center justify-center my-2">
+        <div class="absolute inset-0 bg-slate-900/40 rounded-3xl border border-slate-800 shadow-2xl backdrop-blur-sm overflow-hidden">
+            <!-- ゲーム描画用キャンバス -->
+            <canvas id="game-canvas" class="w-full h-full rounded-3xl"></canvas>
+
+            <!-- スタート/ゲームオーバー/ポーズのオーバーレイ -->
+            <div id="overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 text-center p-6 z-20 transition-all duration-300">
+                <div id="overlay-content" class="transform scale-95 transition-transform duration-300">
+                    <h2 id="overlay-title" class="text-4xl font-black mb-2 text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-purple-500 to-cyan-500 animate-pulse">
+                        FLICK SHOOTER
+                    </h2>
+                    <p id="overlay-desc" class="text-sm text-slate-400 mb-6 max-w-xs mx-auto">
+                        画面を「シュッ」とフリック（素早く弾く）して、ボールを発射！的に当たっても減速しないスーパーバウンド！
+                    </p>
+                    
+                    <button id="start-btn" class="px-8 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-lg rounded-full shadow-lg shadow-cyan-500/30 transform active:scale-95 transition duration-150">
+                        スタート
+                    </button>
+                </div>
+            </div>
+
+            <!-- 操作説明ガイド（ゲーム開始時に数秒表示） -->
+            <div id="tutorial-guide" class="absolute bottom-10 left-1/2 -translate-x-1/2 text-center pointer-events-none opacity-0 transition-opacity duration-500 z-10">
+                <div class="bg-black/60 backdrop-blur-md text-xs px-4 py-2 rounded-full border border-white/10 text-slate-300 flex items-center gap-2">
+                    <svg class="w-4 h-4 animate-bounce text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg>
+                    狙う方向へシュッと弾く（フリック）！
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- フッターUI / コントロール -->
+    <footer class="w-full max-w-md flex justify-between items-center py-2 z-10">
+        <button id="sound-btn" class="p-3 bg-slate-800/80 hover:bg-slate-700/80 rounded-xl border border-slate-700/50 transition active:scale-95">
+            <!-- スピーカーアイコン (ON) -->
+            <svg id="sound-on-icon" class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+            </svg>
+            <!-- スピーカーアイコン (OFF - 初期非表示) -->
+            <svg id="sound-off-icon" class="w-6 h-6 text-slate-500 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zm11.314-7.071l4.243 4.243m0-4.243l-4.243 4.243"></path>
+            </svg>
+        </button>
+
+        <div class="text-xs text-slate-500 font-medium">
+            HIGH SCORE: <span id="high-score-val" class="text-slate-300 font-bold">0</span>
+        </div>
+
+        <button id="rules-btn" class="px-4 py-2 bg-slate-800/80 hover:bg-slate-700/80 rounded-xl border border-slate-700/50 text-xs font-bold text-slate-300 transition active:scale-95">
+            あそびかた
+        </button>
+    </footer>
+
+    <!-- 説明モーダル -->
+    <div id="rules-modal" class="absolute inset-0 bg-black/80 backdrop-blur-sm z-30 flex items-center justify-center p-6 hidden">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-xs w-full text-center">
+            <h3 class="text-xl font-bold text-cyan-400 mb-4">ゲームのあそびかた</h3>
+            <ul class="text-left text-sm text-slate-300 space-y-3 mb-6">
+                <li class="flex items-start gap-2">
+                    <span class="text-cyan-400 font-bold">①</span>
+                    <span>画面内をタッチ（クリック）したまま、飛ばしたい方向に<strong>シュッと素早くフリック</strong>して弾きます。</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-cyan-400 font-bold">②</span>
+                    <span>的（ターゲット）に当たっても<strong>ボールは減速せず、むしろ少し加速</strong>して弾け飛びます！</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-cyan-400 font-bold">③</span>
+                    <span>1発のショットでたくさんのターゲットを連続破壊する超爽快コンボを狙いましょう！</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-cyan-400 font-bold">④</span>
+                    <span>金色の的を壊すと得点に加えて<strong>制限時間が+3秒回復</strong>します！</span>
+                </li>
+            </ul>
+            <button id="close-rules-btn" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-600 transition">
+                とじる
+            </button>
+        </div>
+    </div>
+
+    <!-- JavaScriptゲームロジック -->
+    <script>
+        // --- サウンドシステム (Web Audio API を使用して効果音をその場で生成) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let soundEnabled = true;
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            if (type === 'shoot') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.15);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            } else if (type === 'hit') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.setValueAtTime(880, now + 0.05);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            } else if (type === 'gold_hit') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587, now); // D5
+                osc.frequency.setValueAtTime(880, now + 0.05); // A5
+                osc.frequency.setValueAtTime(1174, now + 0.1); // D6
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            } else if (type === 'bounce') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(140, now);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.08);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            } else if (type === 'gameover') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.6);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.6);
+                osc.start(now);
+                osc.stop(now + 0.6);
+            } else if (type === 'game_start') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(261.6, now); // C4
+                osc.frequency.setValueAtTime(329.6, now + 0.1); // E4
+                osc.frequency.setValueAtTime(392.0, now + 0.2); // G4
+                osc.frequency.setValueAtTime(523.3, now + 0.3); // C5
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.1, now + 0.3);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.45);
+                osc.start(now);
+                osc.stop(now + 0.45);
+            }
+        }
+
+        // --- キャンバスと環境初期化 ---
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = 0;
+        let height = 0;
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+            width = rect.width;
+            height = rect.height;
+        }
+
+        resizeCanvas();
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            if (gameState === 'playing') {
+                adjustTargetsAfterResize();
+            }
+        });
+
+        // --- ゲーム状態管理 ---
+        let gameState = 'title'; // 'title', 'playing', 'gameover'
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('swipe_high_score') || '0');
+        let timeLeft = 45; // 制限時間
+        let timerInterval = null;
+
+        // UI要素
+        const scoreValEl = document.getElementById('score-val');
+        const timeValEl = document.getElementById('time-val');
+        const highScoreValEl = document.getElementById('high-score-val');
+        const comboBadge = document.getElementById('combo-badge');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayDesc = document.getElementById('overlay-desc');
+        const startBtn = document.getElementById('start-btn');
+        const soundBtn = document.getElementById('sound-btn');
+        const soundOnIcon = document.getElementById('sound-on-icon');
+        const soundOffIcon = document.getElementById('sound-off-icon');
+        const rulesBtn = document.getElementById('rules-btn');
+        const rulesModal = document.getElementById('rules-modal');
+        const closeRulesBtn = document.getElementById('close-rules-btn');
+        const tutorialGuide = document.getElementById('tutorial-guide');
+
+        highScoreValEl.textContent = highScore;
+
+        // --- ゲームオブジェクトの定義 ---
+        let ball = {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            radius: 14,
+            active: false,
+            color: '#06b6d4', // シアン
+            trail: [] // 残像エフェクト用
+        };
+
+        let targets = [];
+        let particles = [];
+        let floatTexts = []; // ふわふわ浮き上がるテキスト
+
+        // フリック操作用
+        let dragStart = { x: 0, y: 0, time: 0 };
+        let dragCurrent = { x: 0, y: 0 };
+        let isDragging = false;
+
+        // コンボシステム
+        let currentCombo = 0;
+
+        // 的の仕様
+        const TARGET_TYPES = {
+            NORMAL: { color: '#ec4899', score: 100, radius: 20 }, // 桃：通常
+            SPEEDY: { color: '#a855f7', score: 200, radius: 15 }, // 紫：速い・小さい
+            GOLD: { color: '#eab308', score: 350, radius: 18 },   // 金：高得点＆時間追加
+            SPLIT: { color: '#10b981', score: 150, radius: 24 }    // 緑：壊れると2つに分裂
+        };
+
+        // --- イベントリスナー設定 ---
+
+        // 音声オンオフ切り替え
+        soundBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            if (soundEnabled) {
+                soundOnIcon.classList.remove('hidden');
+                soundOffIcon.classList.add('hidden');
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+            } else {
+                soundOnIcon.classList.add('hidden');
+                soundOffIcon.classList.remove('hidden');
+            }
+        });
+
+        // ルール表示
+        rulesBtn.addEventListener('click', () => {
+            rulesModal.classList.remove('hidden');
+        });
+        closeRulesBtn.addEventListener('click', () => {
+            rulesModal.classList.add('hidden');
+        });
+
+        // ゲーム開始
+        startBtn.addEventListener('click', () => {
+            if (gameState === 'title' || gameState === 'gameover') {
+                startGame();
+            }
+        });
+
+        // マウス/タッチ操作登録
+        canvas.addEventListener('mousedown', startDrag);
+        canvas.addEventListener('mousemove', moveDrag);
+        canvas.addEventListener('mouseup', endDrag);
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            startDrag({
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            moveDrag({
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            endDrag();
+        }, { passive: false });
+
+
+        // --- フリック制御ロジック ---
+        function getCanvasMousePos(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function startDrag(e) {
+            if (gameState !== 'playing') return;
+            if (ball.active) return; // ボール移動中は発射不可
+
+            const pos = getCanvasMousePos(e.clientX, e.clientY);
+            isDragging = true;
+            
+            // 開始座標と時間を記録
+            dragStart.x = pos.x;
+            dragStart.y = pos.y;
+            dragStart.time = performance.now();
+            
+            dragCurrent.x = pos.x;
+            dragCurrent.y = pos.y;
+        }
+
+        function moveDrag(e) {
+            if (!isDragging) return;
+            const pos = getCanvasMousePos(e.clientX, e.clientY);
+            dragCurrent.x = pos.x;
+            dragCurrent.y = pos.y;
+        }
+
+        function endDrag() {
+            if (!isDragging) return;
+            isDragging = false;
+
+            const duration = performance.now() - dragStart.time; // ミリ秒
+            const dx = dragCurrent.x - dragStart.x;
+            const dy = dragCurrent.y - dragStart.y;
+            const distance = Math.hypot(dx, dy);
+
+            // あまりに短い距離、または時間がかかりすぎている場合はフリックと判定しない
+            if (distance < 15 || duration > 500) return;
+
+            // フリック速度の計算（距離 / 時間）
+            let speed = (distance / duration) * 12;
+
+            // 速度の最低値と最高値を制限して、フリック時の射出を最適化
+            const minSpeed = 9;
+            const maxSpeed = 24;
+            if (speed < minSpeed) speed = minSpeed;
+            if (speed > maxSpeed) speed = maxSpeed;
+
+            // フリックした方向（指が動いた方向）へボールを射出する
+            ball.vx = (dx / distance) * speed;
+            ball.vy = (dy / distance) * speed;
+            ball.active = true;
+            ball.trail = [];
+
+            // ガイドテキスト非表示
+            tutorialGuide.classList.add('opacity-0');
+
+            playSound('shoot');
+        }
+
+
+        // --- ゲーム管理メソッド ---
+
+        function startGame() {
+            score = 0;
+            timeLeft = 45;
+            targets = [];
+            particles = [];
+            floatTexts = [];
+            scoreValEl.textContent = '0';
+            timeValEl.textContent = timeLeft;
+            comboBadge.classList.add('opacity-0');
+
+            resetBallPosition();
+            spawnTargets(5);
+
+            // オーバーレイの切り替え
+            overlay.classList.add('opacity-0');
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                tutorialGuide.classList.remove('opacity-0');
+            }, 300);
+
+            gameState = 'playing';
+            playSound('game_start');
+
+            // タイマー開始
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (gameState === 'playing') {
+                    timeLeft--;
+                    timeValEl.textContent = timeLeft;
+
+                    if (timeLeft <= 10) {
+                        timeValEl.parentElement.classList.add('animate-pulse');
+                    } else {
+                        timeValEl.parentElement.classList.remove('animate-pulse');
+                    }
+
+                    if (timeLeft <= 0) {
+                        endGame();
+                    }
+                }
+            }, 1000);
+        }
+
+        function endGame() {
+            gameState = 'gameover';
+            if (timerInterval) clearInterval(timerInterval);
+
+            // ハイスコア更新チェック
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('swipe_high_score', highScore);
+                highScoreValEl.textContent = highScore;
+                overlayTitle.innerHTML = "🏆 NEW RECORD! 🏆";
+                overlayTitle.className = "text-3xl font-black mb-2 text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-orange-500 to-yellow-300";
+            } else {
+                overlayTitle.textContent = "GAME OVER";
+                overlayTitle.className = "text-4xl font-black mb-2 text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-red-500 to-yellow-500";
+            }
+
+            overlayDesc.innerHTML = `あなたのスコアは <strong class="text-white text-xl">${score}</strong> 点でした！<br><span class="text-xs text-slate-400 mt-2 block">連続ヒットを狙って爽快フリック！</span>`;
+            startBtn.textContent = "もう一度あそぶ";
+            overlay.classList.remove('hidden');
+            setTimeout(() => {
+                overlay.classList.remove('opacity-0');
+            }, 50);
+
+            playSound('gameover');
+        }
+
+        function resetBallPosition() {
+            ball.x = width / 2;
+            ball.y = height - 60;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.active = false;
+            ball.trail = [];
+        }
+
+        // --- ターゲット管理 ---
+
+        function createTarget(typeKey, customX = null, customY = null) {
+            const spec = TARGET_TYPES[typeKey];
+            const radius = spec.radius;
+            
+            const margin = 35;
+            const spawnX = customX !== null ? customX : margin + Math.random() * (width - margin * 2);
+            const spawnY = customY !== null ? customY : margin + 40 + Math.random() * (height - margin * 2 - 120);
+
+            let speed = 0;
+            if (typeKey === 'SPEEDY') speed = 1.8 + Math.random() * 1.5;
+            else if (typeKey === 'NORMAL') speed = 0.5 + Math.random() * 0.8;
+            else if (typeKey === 'GOLD') speed = 1.0 + Math.random() * 1.0;
+            else if (typeKey === 'SPLIT') speed = 0.4 + Math.random() * 0.5;
+
+            const angle = Math.random() * Math.PI * 2;
+
+            return {
+                x: spawnX,
+                y: spawnY,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                radius: radius,
+                type: typeKey,
+                color: spec.color,
+                score: spec.score,
+                pulse: Math.random() * 100
+            };
+        }
+
+        function spawnTargets(count) {
+            for (let i = 0; i < count; i++) {
+                const rand = Math.random();
+                let type = 'NORMAL';
+                if (rand < 0.15) {
+                    type = 'GOLD';
+                } else if (rand < 0.35) {
+                    type = 'SPEEDY';
+                } else if (rand < 0.55) {
+                    type = 'SPLIT';
+                }
+                targets.push(createTarget(type));
+            }
+        }
+
+        function adjustTargetsAfterResize() {
+            targets.forEach(t => {
+                if (t.x > width) t.x = width - t.radius - 10;
+                if (t.y > height) t.y = height - t.radius - 100;
+            });
+            if (!ball.active) {
+                resetBallPosition();
+            }
+        }
+
+        // --- エフェクト演出 ---
+
+        function spawnExplosion(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 1 + Math.random() * 5;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: 2 + Math.random() * 3,
+                    color: color,
+                    alpha: 1.0,
+                    decay: 0.02 + Math.random() * 0.03
+                });
+            }
+        }
+
+        function spawnFloatText(x, y, text, color) {
+            floatTexts.push({
+                x: x,
+                y: y,
+                text: text,
+                color: color,
+                alpha: 1.0,
+                vy: -1.0,
+                life: 40
+            });
+        }
+
+
+        // --- ゲームループ & 物理演算 ---
+
+        function update() {
+            if (gameState !== 'playing') return;
+
+            // 1. ボールの移動と跳ね返り
+            if (ball.active) {
+                ball.trail.push({ x: ball.x, y: ball.y });
+                if (ball.trail.length > 8) ball.trail.shift();
+
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+
+                // 左右の壁バウンド (等速反射)
+                if (ball.x - ball.radius < 0) {
+                    ball.x = ball.radius;
+                    ball.vx = -ball.vx; // 減衰をなくして等速に（100%反射）
+                    playSound('bounce');
+                } else if (ball.x + ball.radius > width) {
+                    ball.x = width - ball.radius;
+                    ball.vx = -ball.vx;
+                    playSound('bounce');
+                }
+
+                // 天井バウンド (等速反射)
+                if (ball.y - ball.radius < 0) {
+                    ball.y = ball.radius;
+                    ball.vy = -ball.vy;
+                    playSound('bounce');
+                }
+                
+                // 底バウンド (ボールが落ちた場合はショット終了)
+                if (ball.y + ball.radius > height) {
+                    resetBallPosition();
+                    if (currentCombo > 0) {
+                        currentCombo = 0;
+                        comboBadge.classList.add('opacity-0');
+                    }
+                }
+
+                // 速度低下による自動帰還（無減速なので、ほぼ壁バウンドと的バウンドを繰り返します）
+                const currentSpeed = Math.hypot(ball.vx, ball.vy);
+                if (currentSpeed < 1.0 && ball.active) {
+                    resetBallPosition();
+                    if (currentCombo > 0) {
+                        currentCombo = 0;
+                        comboBadge.classList.add('opacity-0');
+                    }
+                }
+            }
+
+            // 2. ターゲットの移動と壁反射
+            targets.forEach(t => {
+                t.x += t.vx;
+                t.y += t.vy;
+                t.pulse += 0.05;
+
+                if (t.x - t.radius < 0) {
+                    t.x = t.radius;
+                    t.vx = -t.vx;
+                } else if (t.x + t.radius > width) {
+                    t.x = width - t.radius;
+                    t.vx = -t.vx;
+                }
+
+                const topLimit = 30;
+                const bottomLimit = height - 100;
+                if (t.y - t.radius < topLimit) {
+                    t.y = t.radius + topLimit;
+                    t.vy = -t.vy;
+                } else if (t.y + t.radius > bottomLimit) {
+                    t.y = bottomLimit - t.radius;
+                    t.vy = -t.vy;
+                }
+            });
+
+            // 3. 衝突判定 (ボール vs ターゲット)
+            if (ball.active) {
+                for (let i = targets.length - 1; i >= 0; i--) {
+                    const t = targets[i];
+                    const dist = Math.hypot(ball.x - t.x, ball.y - t.y);
+
+                    if (dist < ball.radius + t.radius) {
+                        targets.splice(i, 1);
+                        spawnExplosion(t.x, t.y, t.color, 16);
+
+                        currentCombo++;
+                        comboBadge.textContent = `Combo x${currentCombo}`;
+                        comboBadge.classList.remove('opacity-0');
+
+                        const rawScore = t.score;
+                        const finalScore = rawScore * currentCombo;
+                        score += finalScore;
+                        scoreValEl.textContent = score;
+
+                        let text = `+${finalScore}`;
+                        if (currentCombo > 1) {
+                            text += ` (${currentCombo}連鎖!)`;
+                        }
+                        spawnFloatText(t.x, t.y - 15, text, t.color);
+
+                        if (t.type === 'GOLD') {
+                            timeLeft += 3;
+                            timeValEl.textContent = timeLeft;
+                            spawnFloatText(t.x, t.y - 35, "+3秒!", "#eab308");
+                            playSound('gold_hit');
+                        } else if (t.type === 'SPLIT') {
+                            setTimeout(() => {
+                                targets.push(createTarget('NORMAL', t.x - 20, t.y));
+                                targets.push(createTarget('NORMAL', t.x + 20, t.y));
+                            }, 50);
+                            playSound('hit');
+                        } else {
+                            playSound('hit');
+                        }
+
+                        // 【アップデート!!】的に当たっても減速せず、むしろ少し加速させて反射させる
+                        const currentSpeed = Math.hypot(ball.vx, ball.vy);
+                        // スピードを維持（1.02倍にして少しだけ加速刺激を追加）
+                        const newSpeed = Math.max(currentSpeed, 12) * 1.02; 
+                        
+                        // 反射方向の計算（的の中心からボールの中心へ向かうベクトルを合成して跳ね返す）
+                        const hitAngle = Math.atan2(ball.y - t.y, ball.x - t.x);
+                        
+                        ball.vx = Math.cos(hitAngle) * newSpeed;
+                        ball.vy = Math.sin(hitAngle) * newSpeed;
+
+                        break; // 1フレームに1回の衝突処理
+                    }
+                }
+            }
+
+            // 4. 的が全滅した場合の次ステージスポーン
+            if (targets.length === 0) {
+                spawnTargets(5 + Math.floor(score / 5000));
+                spawnFloatText(width / 2, height / 2 - 20, "STAGE CLEAR!", "#06b6d4");
+            }
+
+            // 5. パーティクルの更新
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= p.decay;
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // 6. フローティングテキストの更新
+            for (let i = floatTexts.length - 1; i >= 0; i--) {
+                const ft = floatTexts[i];
+                ft.y += ft.vy;
+                ft.life--;
+                ft.alpha = ft.life / 40;
+                if (ft.life <= 0) {
+                    floatTexts.splice(i, 1);
+                }
+            }
+        }
+
+
+        // --- 描画処理 ---
+
+        function draw() {
+            ctx.fillStyle = '#0b0f19';
+            ctx.fillRect(0, 0, width, height);
+
+            // デコレーション（仕切り枠）
+            ctx.strokeStyle = 'rgba(30, 41, 59, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 30);
+            ctx.lineTo(width, 30);
+            ctx.moveTo(0, height - 100);
+            ctx.lineTo(width, height - 100);
+            ctx.stroke();
+
+            // 1. パーティクルの描画
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = p.color;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 2. 的（ターゲット）の描画
+            targets.forEach(t => {
+                ctx.save();
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = t.color;
+                ctx.fillStyle = t.color;
+
+                const currentRadius = t.radius + Math.sin(t.pulse) * 2;
+
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, currentRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, currentRadius * 0.5, 0, Math.PI * 2);
+                ctx.stroke();
+
+                if (t.type === 'GOLD') {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 10px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText("+3s", t.x, t.y);
+                }
+                ctx.restore();
+            });
+
+            // 3. ボールの描画
+            if (ball.active) {
+                // 残像トレイル描画
+                ball.trail.forEach((t, index) => {
+                    ctx.save();
+                    ctx.globalAlpha = (index / ball.trail.length) * 0.4;
+                    ctx.fillStyle = ball.color;
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, ball.radius * (index / ball.trail.length), 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                });
+
+                // ボール本体
+                ctx.save();
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = ball.color;
+                ctx.fillStyle = ball.color;
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            } else if (gameState === 'playing') {
+                // 静止状態
+                ctx.save();
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#64748b';
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 4. フリック照準ライン（指の進行方向に伸びる）の描画
+            if (isDragging) {
+                const dx = dragCurrent.x - dragStart.x;
+                const dy = dragCurrent.y - dragStart.y;
+                const distance = Math.hypot(dx, dy);
+
+                if (distance > 10) {
+                    const angle = Math.atan2(dy, dx);
+                    
+                    const maxGuideDist = 120;
+                    const powerRatio = Math.min(distance / maxGuideDist, 1.0);
+                    const arrowLength = powerRatio * 90;
+                    
+                    const targetX = ball.x + Math.cos(angle) * arrowLength;
+                    const targetY = ball.y + Math.sin(angle) * arrowLength;
+
+                    // 指がスライドしたサークルの軌跡
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(6, 182, 212, 0.2)';
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.arc(dragStart.x, dragStart.y, distance, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    let arrowColor = `hsl(${190 - powerRatio * 130}, 100%, 65%)`;
+
+                    ctx.save();
+                    ctx.shadowBlur = 12;
+                    ctx.shadowColor = arrowColor;
+                    ctx.strokeStyle = arrowColor;
+                    ctx.lineWidth = 4 + powerRatio * 4;
+                    ctx.lineCap = 'round';
+
+                    // ボールから進行方向へ矢印を伸ばす
+                    ctx.beginPath();
+                    ctx.moveTo(ball.x, ball.y);
+                    ctx.lineTo(targetX, targetY);
+                    ctx.stroke();
+
+                    // 矢印の先端
+                    const headLength = 14;
+                    ctx.beginPath();
+                    ctx.moveTo(targetX, targetY);
+                    ctx.lineTo(
+                        targetX - headLength * Math.cos(angle - Math.PI / 6),
+                        targetY - headLength * Math.sin(angle - Math.PI / 6)
+                    );
+                    ctx.moveTo(targetX, targetY);
+                    ctx.lineTo(
+                        targetX - headLength * Math.cos(angle + Math.PI / 6),
+                        targetY - headLength * Math.sin(angle + Math.PI / 6)
+                    );
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            // 5. フローティングテキストの描画
+            floatTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 16px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.shadowBlur = 4;
+                ctx.shadowColor = 'black';
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+        }
+
+
+        // --- メインループ実行 ---
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        draw();
+        requestAnimationFrame(loop);
+
+    </script>
+</body>
+</html>
